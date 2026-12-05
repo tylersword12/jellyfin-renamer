@@ -131,8 +131,9 @@ tests, builds Windows, Linux x86_64 and Linux ARM64, and checks that each build
 really renames a sample folder (and that the window opens on Linux). Download the
 builds from a run's *Artifacts* section.
 
-To publish a release with all three files attached, create a tag that starts with `v`.
-On the *Releases* page, click *Draft a new release*, type a tag such as `v1.1.0`, then publish.
+To publish a release with all three files attached, push a tag that starts with `v`
+(for example `git tag v1.2.0 && git push origin v1.2.0`). The release text comes from
+`release-notes/<tag>.md` if that file exists.
 
 ## TMDB key (optional, free)
 
