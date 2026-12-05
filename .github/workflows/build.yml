@@ -1,0 +1,56 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:   # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write      # needed to attach the exe to a Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build exe
+        run: pyinstaller --noconfirm JellyfinRenamer.spec
+
+      - name: Smoke test the exe
+        shell: pwsh
+        run: |
+          python tests/sample_library.py smoke
+          $p = Start-Process dist\JellyfinRenamer.exe -ArgumentList '--cli','smoke','--apply' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "exe exited with $($p.ExitCode)" }
+          if (-not (Test-Path "smoke\TV Shows\Breaking Bad\Season 01\Breaking Bad S01E01.mkv")) { throw "rename did not happen" }
+          if (-not (Test-Path "smoke\Movies\Inception (2010)\Inception (2010).mkv")) { throw "movie rename did not happen" }
+          Write-Host "Smoke test passed"
+
+      - name: Upload exe (download it from the run's Summary page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: JellyfinRenamer
+          path: dist/JellyfinRenamer.exe
+
+      - name: Attach exe to the GitHub Release (only for v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/JellyfinRenamer.exe
+          generate_release_notes: true
