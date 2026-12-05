@@ -79,8 +79,10 @@ class App(tk.Tk):
     # ================================================================== layout
     def _build(self):
         style = ttk.Style(self)
-        if "vista" in style.theme_names():
-            style.theme_use("vista")
+        for theme in ("vista", "clam"):  # native look on Windows, clean look on Linux
+            if theme in style.theme_names():
+                style.theme_use(theme)
+                break
         style.configure("Treeview", rowheight=24)
         style.configure("Accent.TButton", font=("Segoe UI", 10, "bold"))
 
@@ -480,10 +482,15 @@ class App(tk.Tk):
             return
         it = self.row_of[sel[0]]
         path = it.dst if it.status == DONE and it.dst else it.src
-        if sys.platform == "win32":
-            subprocess.Popen(["explorer", "/select,", str(path)])
-        else:
-            webbrowser.open(path.parent.as_uri())
+        try:
+            if sys.platform == "win32":
+                subprocess.Popen(["explorer", "/select,", str(path)])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "-R", str(path)])
+            else:
+                subprocess.Popen(["xdg-open", str(path.parent)])
+        except OSError:
+            messagebox.showinfo(APP_NAME, str(path.parent))
 
     # ================================================================= apply
     def apply(self):
@@ -565,11 +572,18 @@ class App(tk.Tk):
         self.destroy()
 
 
-def main():
+def main(start_folder: Optional[str] = None):
     if sys.platform == "win32":
         try:  # crisp text on high-DPI screens
             import ctypes
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
-    App().mainloop()
+    try:
+        app = App()
+    except tk.TclError as e:
+        sys.exit(f"Could not open a window ({e}).\n"
+                 "On a server without a desktop, use:  JellyfinRenamer --cli <folder>")
+    if start_folder:
+        app.v_source.set(os.path.normpath(start_folder))
+    app.mainloop()

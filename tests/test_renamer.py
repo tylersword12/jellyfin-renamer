@@ -172,3 +172,14 @@ def test_tmdb_bad_key_is_reported(tmp_path, monkeypatch):
     items, warnings = build_plan(Options(source=root, use_tmdb=True, tmdb_key="bad"))
     assert warnings and "401" in warnings[0]
     assert items[0].status == OK
+
+
+def test_cli_skip_review(tmp_path):
+    from jfrenamer.cli import main
+    root = tmp_path / "dl"
+    root.mkdir()
+    (root / "Some Anime - 05.mkv").write_bytes(b"x")      # Review (season assumed)
+    (root / "Firefly.S01E01.mkv").write_bytes(b"x")       # OK
+    assert main([str(root), "--apply", "--skip-review"]) == 0
+    assert (root / "Some Anime - 05.mkv").exists()
+    assert (root / "TV Shows" / "Firefly" / "Season 01" / "Firefly S01E01.mkv").exists()

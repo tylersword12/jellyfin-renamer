@@ -1,6 +1,6 @@
 # Jellyfin Renamer
 
-A small Windows app you point at a folder of downloaded TV shows and movies.
+A small app for **Windows and Linux** that you point at a folder of downloaded TV shows and movies.
 It works out what each file is and renames and sorts everything into the layout
 Jellyfin expects. It shows you a full preview first, and every run can be undone.
 
@@ -52,7 +52,8 @@ some of the files mention the year.
 * Skips `sample` files and anything inside `Extras`, `Featurettes`, `Trailers` and similar folders
 * Files that are already named correctly are left alone, so running it again is safe
 * Nothing happens until you press **Rename**. Every run writes an undo log
-  (`%APPDATA%\JellyfinRenamer\undo`), and **Undo a previous run** puts files back.
+  (`%APPDATA%\JellyfinRenamer\undo` on Windows, `~/.config/JellyfinRenamer/undo` on Linux),
+  and **Undo a previous run** puts files back.
 
 ### In the preview
 
@@ -67,27 +68,79 @@ some of the files mention the year.
 Click the box to tick or untick a file. Double-click a row to type your own new name.
 Right-click to open the containing folder.
 
-## Getting the .exe (built by GitHub)
+## Download
 
-1. Create a new repository on GitHub and upload everything in this folder (keep the `.github` folder).
-2. Open the **Actions** tab. The *Build Windows EXE* workflow runs automatically. It runs the tests,
-   builds the exe, and checks that the exe actually renames a sample folder.
-3. When it's green, open the run and download **JellyfinRenamer** from *Artifacts* at the bottom.
-   That's a zip containing `JellyfinRenamer.exe`.
+Get the latest version from the **Releases** page on the right of the GitHub repository:
 
-For a proper download page, create a tag starting with `v` (for example on the
-*Releases* page: *Draft a new release*, then tag `v1.0.0`). The workflow attaches the
-exe to that release.
+| File | For |
+|------|-----|
+| `JellyfinRenamer.exe` | Windows 10/11 |
+| `JellyfinRenamer-linux-x86_64.tar.gz` | Linux PCs and servers (Intel/AMD) |
+| `JellyfinRenamer-linux-arm64.tar.gz` | Raspberry Pi 4/5 and other 64-bit ARM boards |
 
 > Windows SmartScreen may warn the first time because the exe isn't code-signed.
 > Click *More info*, then *Run anyway*.
+
+## Linux
+
+```bash
+tar -xzf JellyfinRenamer-linux-x86_64.tar.gz      # or -arm64
+sudo mv JellyfinRenamer /usr/local/bin/           # optional, so you can run it from anywhere
+```
+
+On a Linux **desktop**, run `JellyfinRenamer` and the same window opens as on Windows.
+
+On a **server without a desktop** (the usual Jellyfin setup), it works from the terminal.
+It previews by default and only changes files when you add `--apply`:
+
+```bash
+JellyfinRenamer /srv/downloads                               # preview what would happen
+JellyfinRenamer /srv/downloads --apply                       # do it
+JellyfinRenamer /srv/downloads --dest /srv/media --apply     # put results in your media folder
+JellyfinRenamer --undo-last                                  # put the last run back
+JellyfinRenamer --help                                       # all options
+```
+
+(`--cli` is optional on a server. On a desktop it forces terminal mode instead of the window.)
+
+**Run it on a schedule.** `--skip-review` makes it rename only the files it is sure about
+and leave anything it had to guess for you to look at. Example crontab line (`crontab -e`)
+that runs every 30 minutes:
+
+```
+*/30 * * * * /usr/local/bin/JellyfinRenamer --cli /srv/downloads --dest /srv/media --apply --skip-review >> ~/jellyfin-renamer.log 2>&1
+```
+
+**Tips**
+
+* Run it as a user who can write to both folders. After moving files, make sure the
+  `jellyfin` user can still read them (for example `sudo chown -R jellyfin:jellyfin /srv/media`
+  if that's how your library is set up).
+* If Jellyfin runs in Docker, point the tool at the folders on the **host** (the ones you
+  mounted into the container), not the paths inside the container.
+* File names are kept Windows-safe even on Linux, so the library still works if you
+  browse it over a Windows share (SMB).
+* The Linux builds need glibc 2.35 or newer. That covers Ubuntu 22.04+, Debian 12+,
+  Raspberry Pi OS Bookworm, Fedora 36+ and current Arch/Manjaro. On older systems,
+  run it from source (see below).
+
+## Building (GitHub Actions)
+
+Every push to GitHub builds all three versions on the **Actions** tab. It runs the
+tests, builds Windows, Linux x86_64 and Linux ARM64, and checks that each build
+really renames a sample folder (and that the window opens on Linux). Download the
+builds from a run's *Artifacts* section.
+
+To publish a release with all three files attached, create a tag that starts with `v`.
+On the *Releases* page, click *Draft a new release*, type a tag such as `v1.1.0`, then publish.
 
 ## TMDB key (optional, free)
 
 Create an account at themoviedb.org, then go to *Settings → API* and request a key
 (choose "Developer", any description is fine). Paste either the **API Key** or the
-**API Read Access Token** into the app. It's stored only on your PC, in
-`%APPDATA%\JellyfinRenamer\settings.json`.
+**API Read Access Token** into the app. It's stored only on your computer, in
+`%APPDATA%\JellyfinRenamer\settings.json` (Windows) or `~/.config/JellyfinRenamer/settings.json` (Linux).
+From the command line, pass it with `--tmdb-key YOUR_KEY`.
 
 ## Running from source / command line
 
@@ -100,7 +153,8 @@ python main.py --cli --undo-last
 python main.py --cli --help                      # all options
 ```
 
-The exe accepts the same `--cli` options: `JellyfinRenamer.exe --cli "D:\Downloads"`.
+The Windows exe accepts the same `--cli` options: `JellyfinRenamer.exe --cli "D:\Downloads"`.
+From source on Linux, use `python3 main.py`. You need Python 3.10+, and `python3-tk` for the window.
 
 Run the tests with `pip install pytest` and then `python -m pytest`.
 
@@ -115,6 +169,6 @@ jfrenamer/naming.py        Jellyfin naming rules + Windows-safe file names
 jfrenamer/planner.py       scans the folder, builds the preview, subtitles, conflicts
 jfrenamer/executor.py      does the renames, writes undo logs, undoes
 jfrenamer/gui.py           the window
-JellyfinRenamer.spec       PyInstaller recipe for the one-file exe
-.github/workflows/build.yml  GitHub Actions build
+JellyfinRenamer.spec       PyInstaller recipe (single-file exe / Linux binary)
+.github/workflows/build.yml  GitHub Actions: Windows + Linux x86_64 + Linux ARM64
 ```

@@ -11,11 +11,17 @@ from pathlib import Path
 
 from . import __version__
 from .executor import apply_plan, list_undo_logs, undo
+from .models import REVIEW
 from .planner import Options, build_plan
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="JellyfinRenamer --cli",
+    ap = argparse.ArgumentParser(prog="JellyfinRenamer --cli", epilog=(
+        "examples:\n"
+        "  JellyfinRenamer --cli /srv/downloads                 preview\n"
+        "  JellyfinRenamer --cli /srv/downloads --dest /srv/media --apply\n"
+        "  JellyfinRenamer --cli --undo-last"),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
                                  description="Rename and sort shows/movies for Jellyfin.")
     ap.add_argument("source", nargs="?", help="folder to organise")
     ap.add_argument("--dest", help="put organised files here instead of inside the source folder")
@@ -27,6 +33,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-episode-titles", action="store_true")
     ap.add_argument("--no-subs", action="store_true")
     ap.add_argument("--keep-empty", action="store_true", help="don't remove emptied folders")
+    ap.add_argument("--skip-review", action="store_true",
+                    help="only rename files it is sure about (good for scheduled runs)")
     ap.add_argument("--tmdb-key", default="")
     ap.add_argument("--tmdb-id", action="store_true", help="add [tmdbid-N] to folder names")
     ap.add_argument("--undo-last", action="store_true")
@@ -42,7 +50,10 @@ def main(argv=None) -> int:
         print(f"Restored {r.done} files, {len(r.failed)} failed.")
         return 0 if not r.failed else 2
     if not a.source:
-        ap.error("source folder is required")
+        ap.print_help()
+        return 0
+    if not Path(a.source).is_dir():
+        ap.error(f"folder not found: {a.source}")
 
     src = Path(a.source).resolve()
     opts = Options(source=src, dest=Path(a.dest).resolve() if a.dest else None, force=a.type,
@@ -50,6 +61,10 @@ def main(argv=None) -> int:
                    include_subtitles=not a.no_subs, episode_titles=not a.no_episode_titles,
                    use_tmdb=bool(a.tmdb_key), tmdb_key=a.tmdb_key, add_tmdb_id=a.tmdb_id)
     items, warnings = build_plan(opts)
+    if a.skip_review:
+        for it in items:
+            if it.status == REVIEW and not it.is_sidecar:
+                it.enabled = False
     for w in warnings:
         print("WARNING:", w, file=sys.stderr)
     root = opts.dest or src

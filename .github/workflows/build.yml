@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build
 
 on:
   push:
@@ -8,10 +8,11 @@ on:
   workflow_dispatch:   # adds a "Run workflow" button on the Actions tab
 
 permissions:
-  contents: write      # needed to attach the exe to a Release
+  contents: write      # needed to attach the files to a Release
 
 jobs:
-  build:
+  windows:
+    name: Windows exe
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,15 +43,91 @@ jobs:
           if (-not (Test-Path "smoke\Movies\Inception (2010)\Inception (2010).mkv")) { throw "movie rename did not happen" }
           Write-Host "Smoke test passed"
 
-      - name: Upload exe (download it from the run's Summary page)
+      - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
-          name: JellyfinRenamer
+          name: JellyfinRenamer-windows
           path: dist/JellyfinRenamer.exe
 
-      - name: Attach exe to the GitHub Release (only for v* tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04        # older glibc = runs on more distros
+            arch: x86_64
+          - runner: ubuntu-22.04-arm    # Raspberry Pi 4/5 and other 64-bit ARM servers
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Tk (for the window) and Xvfb (to test it)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libtk8.6 libtcl8.6 xvfb x11-utils
+          python -c "import tkinter; tkinter.Tcl(); print('tkinter OK')"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build binary
+        run: pyinstaller --noconfirm JellyfinRenamer.spec
+
+      - name: Smoke test (headless command line)
+        run: |
+          python tests/sample_library.py smoke
+          env -u DISPLAY ./dist/JellyfinRenamer smoke --apply
+          test -f "smoke/TV Shows/Breaking Bad/Season 01/Breaking Bad S01E01.mkv"
+          test -f "smoke/Movies/Inception (2010)/Inception (2010).mkv"
+          env -u DISPLAY ./dist/JellyfinRenamer --cli --undo-last
+          test -f "smoke/Breaking.Bad.S01E01.720p.BluRay.x264-DEMAND.mkv"
+          echo "Command-line smoke test passed"
+
+      - name: Smoke test (window opens)
+        run: |
+          set +e
+          timeout 10 xvfb-run -a ./dist/JellyfinRenamer
+          code=$?
+          # 124 = still running after 10s, i.e. the window opened and stayed open
+          if [ "$code" -ne 124 ]; then echo "window failed to open (exit $code)"; exit 1; fi
+          echo "Window smoke test passed"
+
+      - name: Package
+        run: |
+          chmod +x dist/JellyfinRenamer
+          tar -czf JellyfinRenamer-linux-${{ matrix.arch }}.tar.gz -C dist JellyfinRenamer
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: JellyfinRenamer-linux-${{ matrix.arch }}
+          path: JellyfinRenamer-linux-${{ matrix.arch }}.tar.gz
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Attach files to the GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/JellyfinRenamer.exe
+          files: out/*
           generate_release_notes: true

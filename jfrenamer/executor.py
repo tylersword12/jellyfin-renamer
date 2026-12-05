@@ -141,7 +141,8 @@ def describe_log(path: Path) -> str:
         d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return path.name
-    return f"{d.get('created', '?')} - {len(d.get('moves', []))} files {d.get('mode', 'move')}d in {d.get('source', '?')}"
+    verb = "copied" if d.get("mode") == "copy" else "moved"
+    return f"{d.get('created', '?')} - {len(d.get('moves', []))} files {verb} in {d.get('source', '?')}"
 
 
 def undo(path: Path, progress: Optional[Progress] = None) -> Result:
