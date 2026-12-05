@@ -116,33 +116,50 @@ jobs:
           path: JellyfinRenamer-linux-${{ matrix.arch }}.tar.gz
 
   release:
+    # Publishes a release whenever the version in jfrenamer/__init__.py has not
+    # been released yet (on a push to main), or when a v* tag is pushed.
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Work out version and whether it is already released
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(python3 -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('jfrenamer/__init__.py').read()).group(1))")"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" != refs/tags/* ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already released - nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          f="release-notes/$tag.md"
+          if [ ! -f "$f" ]; then f=/tmp/notes.md; echo "Release $tag" > "$f"; fi
+          echo "notes=$f" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.publish == 'true'
         with:
           path: out
           merge-multiple: true
 
-      - name: Pick release notes
-        id: notes
-        run: |
-          f="release-notes/${GITHUB_REF_NAME}.md"
-          if [ ! -f "$f" ]; then
-            f=/tmp/notes.md
-            echo "Release ${GITHUB_REF_NAME}" > "$f"
-          fi
-          echo "path=$f" >> "$GITHUB_OUTPUT"
-
       - name: Publish the GitHub Release with all files attached
+        if: steps.ver.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Jellyfin Renamer ${{ github.ref_name }}
-          body_path: ${{ steps.notes.outputs.path }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Jellyfin Renamer ${{ steps.ver.outputs.tag }}
+          body_path: ${{ steps.ver.outputs.notes }}
           files: out/*
           draft: false
           make_latest: true

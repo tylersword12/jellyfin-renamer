@@ -131,9 +131,11 @@ tests, builds Windows, Linux x86_64 and Linux ARM64, and checks that each build
 really renames a sample folder (and that the window opens on Linux). Download the
 builds from a run's *Artifacts* section.
 
-To publish a release with all three files attached, push a tag that starts with `v`
-(for example `git tag v1.2.0 && git push origin v1.2.0`). The release text comes from
-`release-notes/<tag>.md` if that file exists.
+**Releases are automatic.** To publish a new version, change `__version__` in
+`jfrenamer/__init__.py` (for example to `1.2.0`), optionally add `release-notes/v1.2.0.md`,
+and push to main. When the builds pass, a `v1.2.0` release is published with all three
+files attached. Pushes that don't change the version just build, without releasing.
+Pushing a `v*` tag yourself also works.
 
 ## TMDB key (optional, free)
 
